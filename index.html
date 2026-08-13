@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agri Bot Controller</title>
+
+<style>
+/* =========================
+   GENERAL STYLING
+   ========================= */
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family: Arial, sans-serif;
+}
+
+body{
+    background:#f4f7f8;
+    padding:15px;
+}
+
+.container{
+    max-width:500px;
+    margin:auto;
+}
+
+/* Card Design */
+.card{
+    background:white;
+    padding:15px;
+    border-radius:12px;
+    margin-bottom:15px;
+    box-shadow:0 2px 8px rgba(0,0,0,0.1);
+}
+
+h1{
+    text-align:center;
+    margin-bottom:15px;
+    color:#2c3e50;
+}
+
+h2{
+    margin-bottom:10px;
+    color:#34495e;
+}
+
+/* Status Labels */
+.status{
+    padding:8px;
+    border-radius:8px;
+    margin-top:8px;
+    font-weight:bold;
+}
+
+.connected{
+    background:#d4edda;
+    color:#155724;
+}
+
+.disconnected{
+    background:#f8d7da;
+    color:#721c24;
+}
+
+/* Buttons */
+button{
+    border:none;
+    border-radius:10px;
+    padding:15px;
+    font-size:16px;
+    cursor:pointer;
+    transition:0.2s;
+}
+
+button:hover{
+    opacity:0.9;
+}
+
+/* Connect Button */
+.connect-btn{
+    width:100%;
+    background:#3498db;
+    color:white;
+}
+
+/* Control Layout */
+.controls{
+    display:grid;
+    grid-template-columns:1fr 1fr 1fr;
+    gap:10px;
+    margin-top:10px;
+}
+
+.forward{
+    grid-column:2;
+    background:#27ae60;
+    color:white;
+}
+
+.left{
+    background:#f39c12;
+    color:white;
+}
+
+.stop{
+    background:#e74c3c;
+    color:white;
+}
+
+.right{
+    background:#f39c12;
+    color:white;
+}
+
+.backward{
+    grid-column:2;
+    background:#27ae60;
+    color:white;
+}
+
+.water{
+    width:100%;
+    margin-top:15px;
+    background:#2980b9;
+    color:white;
+}
+
+/* Log Panel */
+.log-panel{
+    height:150px;
+    overflow-y:auto;
+    background:#111;
+    color:#00ff00;
+    padding:10px;
+    border-radius:8px;
+    font-size:14px;
+}
+
+/* Mobile Friendly */
+@media(min-width:768px){
+    .container{
+        max-width:650px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>🌱 Agri Bot Controller</h1>
+
+    <!-- =========================
+         CONNECTION SECTION
+         ========================= -->
+    <div class="card">
+        <h2>Bluetooth Bridge Connection</h2>
+
+        <p>
+            Connect to a local bridge service running on your laptop
+            or phone. The bridge communicates with the HC-05 module.
+        </p>
+
+        <br>
+
+        <button class="connect-btn" onclick="connectBridge()">
+            Connect to Bridge
+        </button>
+
+        <div id="connectionStatus"
+             class="status disconnected">
+            Bridge: Disconnected
+        </div>
+    </div>
+
+    <!-- =========================
+         CONTROL SECTION
+         ========================= -->
+    <div class="card">
+        <h2>Bot Controls</h2>
+
+        <div class="controls">
+
+            <div></div>
+            <button class="forward"
+                    onclick="sendCommand('F')">
+                Forward
+            </button>
+            <div></div>
+
+            <button class="left"
+                    onclick="sendCommand('L')">
+                Left
+            </button>
+
+            <button class="stop"
+                    onclick="sendCommand('S')">
+                Stop
+            </button>
+
+            <button class="right"
+                    onclick="sendCommand('R')">
+                Right
+            </button>
+
+            <div></div>
+
+            <button class="backward"
+                    onclick="sendCommand('B')">
+                Backward
+            </button>
+
+            <div></div>
+
+        </div>
+
+        <button class="water"
+                onclick="sendCommand('W')">
+            💧 Sprinkle Water
+        </button>
+
+        <div id="commandStatus"
+             class="status disconnected"
+             style="margin-top:15px;">
+            No command sent
+        </div>
+    </div>
+
+    <!-- =========================
+         LOG PANEL
+         ========================= -->
+    <div class="card">
+        <h2>Activity Log</h2>
+
+        <div id="logPanel" class="log-panel">
+            System Ready...
+        </div>
+    </div>
+
+    <!-- =========================
+         INFORMATION SECTION
+         ========================= -->
+    <div class="card">
+        <h2>Important Note</h2>
+
+        <p>
+            The HC-05 module uses Bluetooth Classic (SPP).
+            Modern browsers support the Web Bluetooth API,
+            but Web Bluetooth does not support HC-05 SPP communication.
+        </p>
+
+        <br>
+
+        <p>
+            Therefore, this webpage cannot directly connect to the HC-05.
+            A bridge application is required:
+        </p>
+
+        <ul style="margin-left:20px; margin-top:10px;">
+            <li>Python Flask Bridge</li>
+            <li>Electron Desktop App</li>
+            <li>Android Companion App</li>
+        </ul>
+
+        <br>
+
+        <p>
+            The bridge receives commands from this webpage and forwards
+            them to the HC-05 using Bluetooth Classic or Serial.
+        </p>
+    </div>
+
+</div>
+
+<script>
+
+/* ===================================
+   CONFIGURATION
+   Change this URL to your bridge API
+   =================================== */
+const BRIDGE_URL = "http://localhost:5000";
+
+/* Bridge Connection State */
+let bridgeConnected = false;
+
+/* ===================================
+   LOG FUNCTION
+   =================================== */
+function addLog(message)
+{
+    const logPanel = document.getElementById("logPanel");
+
+    const time = new Date().toLocaleTimeString();
+
+    logPanel.innerHTML +=
+        `<br>[${time}] ${message}`;
+
+    logPanel.scrollTop = logPanel.scrollHeight;
+}
+
+/* ===================================
+   CONNECT TO BRIDGE
+   =================================== */
+async function connectBridge()
+{
+    try
+    {
+        const response =
+            await fetch(`${BRIDGE_URL}/status`);
+
+        if(response.ok)
+        {
+            bridgeConnected = true;
+
+            const status =
+                document.getElementById(
+                    "connectionStatus"
+                );
+
+            status.innerText =
+                "Bridge: Connected";
+
+            status.className =
+                "status connected";
+
+            addLog(
+                "Connected to bridge service."
+            );
+        }
+        else
+        {
+            throw new Error();
+        }
+    }
+    catch(error)
+    {
+        bridgeConnected = false;
+
+        addLog(
+            "Failed to connect to bridge."
+        );
+
+        alert(
+            "Bridge service not found.\n" +
+            "Start your Flask/Electron/Android bridge first."
+        );
+    }
+}
+
+/* ===================================
+   SEND COMMAND
+   =================================== */
+async function sendCommand(command)
+{
+    if(!bridgeConnected)
+    {
+        alert("Connect to bridge first.");
+        return;
+    }
+
+    try
+    {
+        const response =
+            await fetch(
+                `${BRIDGE_URL}/send`,
+                {
+                    method:"POST",
+                    headers:{
+                        "Content-Type":
+                        "application/json"
+                    },
+                    body:JSON.stringify({
+                        command:command
+                    })
+                }
+            );
+
+        if(response.ok)
+        {
+            document.getElementById(
+                "commandStatus"
+            ).innerHTML =
+            "Last Command: " + command;
+
+            document.getElementById(
+                "commandStatus"
+            ).className =
+            "status connected";
+
+            addLog(
+                "Command Sent: " +
+                command
+            );
+        }
+        else
+        {
+            throw new Error();
+        }
+    }
+    catch(error)
+    {
+        addLog(
+            "Failed to send command."
+        );
+
+        document.getElementById(
+            "commandStatus"
+        ).innerHTML =
+        "Command Failed";
+
+        document.getElementById(
+            "commandStatus"
+        ).className =
+        "status disconnected";
+    }
+}
+
+</script>
+
+</body>
+</html>
